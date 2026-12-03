@@ -7,8 +7,8 @@ import { colors } from "../../lib/theme";
 export default function Collections() {
   return (
     <Screen>
-      <H1>Pick a collection</H1>
-      <P muted>Choose a theme, then a company, and we'll turn your gift into shares.</P>
+      <H1>Gift a share</H1>
+      <P muted>Pick a company they will love, then choose how you would like to gift it. Terms and conditions apply.</P>
       {collections.map((c) => (
         <Card key={c.slug}>
           <Row>

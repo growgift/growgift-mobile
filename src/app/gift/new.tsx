@@ -1,7 +1,9 @@
 import * as WebBrowser from "expo-web-browser";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Banner, Button, Card, Chip, Field, H2, P, Row, Screen } from "../../components/ui";
+import { Pressable, Text } from "react-native";
+import { Banner, Button, Card, Chip, Field, H1, H2, P, Row, Screen } from "../../components/ui";
+import { colors, radius } from "../../lib/theme";
 import { api, type DeliveryMethod } from "../../lib/api";
 import { friendly } from "../../lib/errors";
 import { useSession } from "../../lib/session";
@@ -19,7 +21,7 @@ export default function NewGift() {
   const { session } = useSession();
   const [amount, setAmount] = useState(50);
   const [custom, setCustom] = useState("");
-  const [method, setMethod] = useState<DeliveryMethod>("Email");
+  const [method, setMethod] = useState<DeliveryMethod | null>(null);
   const [box, setBox] = useState(BOXES[0].sku);
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -34,8 +36,9 @@ export default function NewGift() {
   async function pay() {
     setError(null);
     if (!symbol) return setError("Choose a company first.");
-    if (!Number.isFinite(dollars) || dollars < 5 || dollars > 5000) return setError("Choose an amount between $5 and $5,000.");
+    if (!Number.isFinite(dollars) || dollars < 20 || dollars > 4500) return setError("Choose an amount between $20 and $4,500.");
     if (!recipientName.trim()) return setError("Who is the gift for?");
+    if (!method) return setError("Choose how you would like to gift.");
     if (method === "Email" && !/^\S+@\S+\.\S+$/.test(recipientEmail.trim())) return setError("Enter the recipient's email address.");
     setBusy(true);
     try {
@@ -70,6 +73,39 @@ export default function NewGift() {
       </Screen>
     );
 
+  if (!method)
+    return (
+      <Screen>
+        <H1>How would you like to gift?</H1>
+        {[
+          { m: "Physical" as const, emoji: "🎁", title: "Physical Gift Box", sub: "A real gift box is posted to your recipient." },
+          { m: "Email" as const, emoji: "✉️", title: "Digital via email", sub: "The redemption code goes straight to their inbox." },
+        ].map((o) => (
+          <Pressable
+            key={o.m}
+            accessibilityRole="button"
+            accessibilityLabel={o.title}
+            onPress={() => setMethod(o.m)}
+            style={({ pressed }) => ({
+              alignItems: "center",
+              gap: 8,
+              padding: 24,
+              borderRadius: radius.lg,
+              borderWidth: 2,
+              borderColor: colors.line,
+              backgroundColor: colors.white,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            {/* Replace the emoji with a photo once the gift-box photography is ready. */}
+            <Text style={{ fontSize: 64 }}>{o.emoji}</Text>
+            <Text style={{ fontFamily: "Georgia", fontSize: 22, fontWeight: "700", color: colors.ink, textAlign: "center" }}>{o.title}</Text>
+            <Text style={{ color: colors.muted, textAlign: "center" }}>{o.sub}</Text>
+          </Pressable>
+        ))}
+      </Screen>
+    );
+
   return (
     <Screen>
       <H2>{name ?? symbol}</H2>
@@ -82,14 +118,14 @@ export default function NewGift() {
         ))}
       </Row>
       <Field label="Or enter an amount (AUD)" value={custom} onChangeText={setCustom} keyboardType="decimal-pad" placeholder="e.g. 75" />
-      <P>How should it arrive?</P>
+      <Row style={{ justifyContent: "space-between" }}><P>How should it arrive?</P><Pressable accessibilityRole="button" onPress={() => setMethod(null)}><Text style={{ color: colors.bronze, fontWeight: "700" }}>Change</Text></Pressable></Row>
       <Row>
         <Chip label="By email" selected={method === "Email"} onPress={() => setMethod("Email")} />
         <Chip label="Gift box" selected={method === "Physical"} onPress={() => setMethod("Physical")} />
       </Row>
       {method === "Physical" &&
         BOXES.map((b) => (
-          <Card key={b.sku} style={box === b.sku ? { borderColor: "#2F8F5B", borderWidth: 2 } : undefined}>
+          <Card key={b.sku} style={box === b.sku ? { borderColor: colors.leaf, borderWidth: 2 } : undefined}>
             <Row style={{ justifyContent: "space-between" }}>
               <H2>{b.name}</H2>
               <P>+${b.price}</P>

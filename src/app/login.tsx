@@ -26,11 +26,12 @@ export default function Login() {
 
   return (
     <Screen>
-      <P muted>Children: use the login code and PIN your parent gave you.</P>
+      <P muted>Children: use the Child login so you get your own page.</P>
       {error && <Banner tone="bad">{error}</Banner>}
       <Field label="Email or login code" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="username" />
       <Field label="Password or PIN" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" />
       <Button title="Sign in" onPress={submit} busy={busy} />
+      <Button title="Child login" kind="ribbon" onPress={() => router.replace("/kid-login")} />
     </Screen>
   );
 }

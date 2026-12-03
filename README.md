@@ -88,3 +88,10 @@ src/components/ shared UI
 src/lib/        API client, session, and pure logic shared with the website
 tests/          unit tests
 ```
+
+## Brand and design
+
+- Logo, icons and splash live in `assets/` (navy `#0F1C2E`, sand `#DCC9B8`, white background).
+- Tokens are in `src/lib/theme.ts` and mirror `growgift-core/frontend/tailwind.config.ts`.
+- Marketing copy (How it works, FAQ, Terms, family jars) is shared with the website via `src/lib/content.ts`; edit it in growgift-core and run `npm run sync:pull`.
+- Child screens (`kid-login`, `kid`) use the playful palette exported as `kid` from the theme.

@@ -45,7 +45,9 @@ function Routes() {
         <Stack.Screen name="welcome" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ title: "Sign in" }} />
         <Stack.Screen name="signup" options={{ title: "Create account" }} />
+        <Stack.Screen name="kid-login" options={{ headerShown: false }} />
       </Stack.Protected>
+      <Stack.Screen name="about" options={{ title: "About GrowGift" }} />
       <Stack.Protected guard={signedIn && !isChild}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="gift/new" options={{ title: "Send a gift" }} />
@@ -54,7 +56,7 @@ function Routes() {
         <Stack.Screen name="subscription" options={{ title: "Subscription" }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && isChild}>
-        <Stack.Screen name="kid" options={{ title: "My jars" }} />
+        <Stack.Screen name="kid" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
   );

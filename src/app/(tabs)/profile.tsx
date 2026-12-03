@@ -40,6 +40,7 @@ export default function Profile() {
           onPress={async () => { const ok = await lock.setEnabled(!lock.enabled); if (!ok) setError("Could not change the app lock."); }}
         />
       )}
+      <Button title="About, FAQ and terms" kind="secondary" onPress={() => router.push("/about")} />
       <Button title="Subscription" kind="secondary" onPress={() => router.push("/subscription")} />
       <Button title="Edit shipping address (on the website)" kind="secondary" onPress={() => WebBrowser.openBrowserAsync(`${WEB_BASE}/profile`)} />
       <Button title="Sign out" kind="danger" onPress={() => signOut()} />

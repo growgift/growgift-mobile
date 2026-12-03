@@ -97,7 +97,7 @@ export function Field({ label, error, ...rest }: TextInputProps & { label: strin
       <Text style={s.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor="#8AA396"
+        placeholderTextColor="#9AA4B2"
         autoCapitalize="none"
         {...rest}
         style={[s.input, error ? { borderColor: colors.bad } : null, rest.multiline ? { minHeight: 90, textAlignVertical: "top" } : null]}

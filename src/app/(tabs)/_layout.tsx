@@ -20,9 +20,9 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.white },
       }}
     >
-      <Tabs.Screen name="index" options={tab("Gift", "gift-outline")} />
+      <Tabs.Screen name="index" options={tab("Gift a share", "gift-outline")} />
       <Tabs.Screen name="gifts" options={tab("My gifts", "receipt-outline")} />
-      <Tabs.Screen name="redeem" options={tab("Redeem", "qr-code-outline")} />
+      <Tabs.Screen name="redeem" options={tab("Redeem a gift", "qr-code-outline")} />
       <Tabs.Screen name="portfolio" options={tab("Portfolio", "trending-up-outline")} />
       <Tabs.Screen name="family" options={tab("Family", "people-outline")} />
       <Tabs.Screen name="profile" options={tab("Profile", "person-circle-outline")} />
