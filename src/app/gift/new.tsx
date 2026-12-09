@@ -1,28 +1,49 @@
 import * as WebBrowser from "expo-web-browser";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, Text } from "react-native";
 import { Banner, Button, Card, Chip, Field, H1, H2, P, Row, Screen } from "../../components/ui";
-import { colors, radius } from "../../lib/theme";
-import { api, type DeliveryMethod } from "../../lib/api";
+import { api, newKey, type DeliveryMethod } from "../../lib/api";
 import { friendly } from "../../lib/errors";
-import { useSession } from "../../lib/session";
+import {
+  AMOUNT_PRESETS,
+  CURRENCY,
+  DEFAULT_AMOUNT,
+  GIFT_BOX,
+  MAX_AMOUNT,
+  MIN_AMOUNT,
+  POSTAL_FEE,
+  SERVICE_FEE,
+  giftBreakdown,
+  isValidAmount,
+} from "../../lib/giftPricing";
+import { fingerprintOf, getAttempt, rememberOrder, type Store } from "../../lib/orderAttempt";
 import { formatMoney } from "../../lib/portfolio";
+import { useSession } from "../../lib/session";
+import { colors, radius } from "../../lib/theme";
 
-const AMOUNTS = [25, 50, 100, 250];
-const BOXES = [
-  { sku: "BOX-CLASSIC", name: "Classic", desc: "Ticket + certificate frame", price: 12 },
-  { sku: "BOX-DELUXE", name: "Deluxe", desc: "Classic + themed goodies", price: 29 },
-  { sku: "BOX-GRAND", name: "Grand", desc: "Deluxe + keepsake wooden box", price: 49 },
+// In-memory only: a retry within this screen reuses the same order instead of creating another.
+function memoryStore(): Store {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+}
+
+const BOX_BULLETS = [
+  "Embossed share certificate featuring both giver and receiver names",
+  "Personalised greeting card with your own note",
+  "Designed to spark lifelong financial education",
+  "Thoughtful tools to build healthy money habits early",
+  "Curated fun extras and an Investor Welcome Guide",
+  "Tracked delivery straight to the giver's or receiver's doorstep",
 ];
 
 export default function NewGift() {
   const { symbol, name } = useLocalSearchParams<{ symbol: string; name?: string }>();
   const { session } = useSession();
-  const [amount, setAmount] = useState(50);
+  const store = useRef(memoryStore()).current;
+  const [amount, setAmount] = useState<number>(DEFAULT_AMOUNT);
   const [custom, setCustom] = useState("");
   const [method, setMethod] = useState<DeliveryMethod | null>(null);
-  const [box, setBox] = useState(BOXES[0].sku);
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -31,29 +52,46 @@ export default function NewGift() {
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
 
   const dollars = custom ? Number(custom) : amount;
-  const boxPrice = method === "Physical" ? BOXES.find((b) => b.sku === box)?.price ?? 0 : 0;
+  const valid = isValidAmount(dollars);
+  const breakdown = method ? giftBreakdown(method, valid ? dollars : 0) : null;
 
   async function pay() {
     setError(null);
     if (!symbol) return setError("Choose a company first.");
-    if (!Number.isFinite(dollars) || dollars < 20 || dollars > 4500) return setError("Choose an amount between $20 and $4,500.");
-    if (!recipientName.trim()) return setError("Who is the gift for?");
     if (!method) return setError("Choose how you would like to gift.");
+    if (!valid) return setError(`Choose an amount between $${MIN_AMOUNT} and $${MAX_AMOUNT}.`);
+    if (!recipientName.trim()) return setError("Who is the gift for?");
     if (method === "Email" && !/^\S+@\S+\.\S+$/.test(recipientEmail.trim())) return setError("Enter the recipient's email address.");
     setBusy(true);
     try {
-      const order = await api.createGiftOrder({
+      // A retry (failed payment start, double tap) reuses the order already created for these exact details.
+      const boxSku = method === "Physical" ? GIFT_BOX.sku : null;
+      const fp = fingerprintOf({
         symbol,
         amount: dollars,
-        currency: "AUD",
+        method,
         recipientName: recipientName.trim(),
+        recipientEmail: method === "Email" ? recipientEmail.trim() : null,
         message: message.trim(),
-        deliveryMethod: method,
-        boxSku: box,
-        recipientEmail: recipientEmail.trim(),
+        boxSku,
       });
-      setPlacedOrderId(order.id);
-      const url = await api.createCheckoutSession(order.id);
+      let attempt = getAttempt(store, fp, newKey);
+      if (!attempt.orderId) {
+        const order = await api.createGiftOrder({
+          symbol,
+          amount: dollars,
+          currency: CURRENCY,
+          recipientName: recipientName.trim(),
+          message: message.trim(),
+          deliveryMethod: method,
+          boxSku: boxSku ?? undefined,
+          recipientEmail: recipientEmail.trim(),
+          idempotencyKey: attempt.idempotencyKey,
+        });
+        attempt = rememberOrder(store, attempt, order.id);
+      }
+      setPlacedOrderId(attempt.orderId);
+      const url = await api.createCheckoutSession(attempt.orderId!);
       // Stripe's hosted page: card, Apple Pay and Google Pay. Card details never touch this app.
       await WebBrowser.openBrowserAsync(url);
       router.replace("/(tabs)/gifts");
@@ -73,77 +111,71 @@ export default function NewGift() {
       </Screen>
     );
 
+  // Step 1: how to gift. Gift box first, digital below it. No Back button on the first screen.
   if (!method)
     return (
       <Screen>
         <H1>How would you like to gift?</H1>
-        {[
-          { m: "Physical" as const, emoji: "🎁", title: "Physical Gift Box", sub: "A real gift box is posted to your recipient." },
-          { m: "Email" as const, emoji: "✉️", title: "Digital via email", sub: "The redemption code goes straight to their inbox." },
-        ].map((o) => (
-          <Pressable
-            key={o.m}
-            accessibilityRole="button"
-            accessibilityLabel={o.title}
-            onPress={() => setMethod(o.m)}
-            style={({ pressed }) => ({
-              alignItems: "center",
-              gap: 8,
-              padding: 24,
-              borderRadius: radius.lg,
-              borderWidth: 2,
-              borderColor: colors.line,
-              backgroundColor: colors.white,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
+        <Pressable accessibilityRole="button" accessibilityLabel="Physical Gift Box" onPress={() => setMethod("Physical")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+          <Card style={{ borderColor: colors.leaf, borderWidth: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.bronze }}>PHYSICAL GIFT BOX · MOST POPULAR</Text>
             {/* Replace the emoji with a photo once the gift-box photography is ready. */}
-            <Text style={{ fontSize: 64 }}>{o.emoji}</Text>
-            <Text style={{ fontFamily: "Georgia", fontSize: 22, fontWeight: "700", color: colors.ink, textAlign: "center" }}>{o.title}</Text>
-            <Text style={{ color: colors.muted, textAlign: "center" }}>{o.sub}</Text>
-          </Pressable>
-        ))}
+            <Text style={{ fontSize: 56, textAlign: "center" }}>🎁</Text>
+            <H2>{GIFT_BOX.name}</H2>
+            <P muted>An unforgettable physical unboxing, made to celebrate their ownership milestone.</P>
+            {BOX_BULLETS.map((b) => <P key={b}>{`✓  ${b}`}</P>)}
+            <P muted>{`$${GIFT_BOX.price} gift box + shares from $${MIN_AMOUNT} + $${POSTAL_FEE} postage`}</P>
+          </Card>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Digital via email" onPress={() => setMethod("Email")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+          <Card>
+            <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.muted }}>DIGITAL VIA EMAIL · NEED IT LAST-MINUTE?</Text>
+            <H2>Instant Digital Gift</H2>
+            <P muted>No physical gift box. Just the digital share gift and a unique redemption code, delivered straight to their email inbox.</P>
+            <P>• Delivered by email</P>
+            <P>• Digital gift and redemption code only (no keepsake box)</P>
+            <P muted>{`Shares from $${MIN_AMOUNT} + $${SERVICE_FEE} service fee`}</P>
+          </Card>
+        </Pressable>
       </Screen>
     );
 
   return (
     <Screen>
       <H2>{name ?? symbol}</H2>
+      <Row style={{ justifyContent: "space-between" }}>
+        <P>{method === "Physical" ? GIFT_BOX.name : "Instant Digital Gift"}</P>
+        <Pressable accessibilityRole="button" onPress={() => setMethod(null)}>
+          <Text style={{ color: colors.bronze, fontWeight: "700" }}>Change</Text>
+        </Pressable>
+      </Row>
       {error && <Banner tone="bad">{error}</Banner>}
       {placedOrderId && error && <P muted>Your order is saved in My gifts. You can finish paying from there.</P>}
-      <P>How much?</P>
+
+      <H2>Do you want to invest more?</H2>
+      <P muted>{`Every gift starts with $${MIN_AMOUNT} of shares. Any amount from $${MIN_AMOUNT} to $${MAX_AMOUNT} ${CURRENCY} works.`}</P>
       <Row>
-        {AMOUNTS.map((a) => (
+        {AMOUNT_PRESETS.map((a) => (
           <Chip key={a} label={`$${a}`} selected={!custom && amount === a} onPress={() => { setCustom(""); setAmount(a); }} />
         ))}
       </Row>
-      <Field label="Or enter an amount (AUD)" value={custom} onChangeText={setCustom} keyboardType="decimal-pad" placeholder="e.g. 75" />
-      <Row style={{ justifyContent: "space-between" }}><P>How should it arrive?</P><Pressable accessibilityRole="button" onPress={() => setMethod(null)}><Text style={{ color: colors.bronze, fontWeight: "700" }}>Change</Text></Pressable></Row>
-      <Row>
-        <Chip label="By email" selected={method === "Email"} onPress={() => setMethod("Email")} />
-        <Chip label="Gift box" selected={method === "Physical"} onPress={() => setMethod("Physical")} />
-      </Row>
-      {method === "Physical" &&
-        BOXES.map((b) => (
-          <Card key={b.sku} style={box === b.sku ? { borderColor: colors.leaf, borderWidth: 2 } : undefined}>
-            <Row style={{ justifyContent: "space-between" }}>
-              <H2>{b.name}</H2>
-              <P>+${b.price}</P>
-            </Row>
-            <P muted>{b.desc}</P>
-            <Button title={box === b.sku ? "Selected" : "Choose"} kind="secondary" onPress={() => setBox(b.sku)} />
-          </Card>
-        ))}
+      <Field label={`Or enter an amount (${CURRENCY})`} value={custom} onChangeText={setCustom} keyboardType="decimal-pad" placeholder="e.g. 75" />
+
+      <H2>Who is it for?</H2>
       <Field label="Recipient's name" value={recipientName} onChangeText={setRecipientName} autoCapitalize="words" />
       {method === "Email" && <Field label="Recipient's email" value={recipientEmail} onChangeText={setRecipientEmail} keyboardType="email-address" />}
-      <Field label="Message (optional)" value={message} onChangeText={setMessage} multiline autoCapitalize="sentences" maxLength={300} />
-      <Card>
-        <P>Gift: {formatMoney(Number.isFinite(dollars) ? dollars : 0, "AUD")}</P>
-        {boxPrice > 0 && <P>Gift box: {formatMoney(boxPrice, "AUD")}</P>}
-        <P muted>Postage and service fees (if any) are added at checkout.</P>
-      </Card>
+      <Field label="Message (optional)" value={message} onChangeText={setMessage} multiline autoCapitalize="sentences" maxLength={140} />
+
+      {breakdown && (
+        <Card style={{ borderRadius: radius.lg }}>
+          <P>{`Shares: ${formatMoney(breakdown.shares, CURRENCY)}`}</P>
+          {breakdown.box > 0 && <P>{`Gift box: ${formatMoney(breakdown.box, CURRENCY)}`}</P>}
+          <P>{`${method === "Physical" ? "Postage" : "Service fee"}: ${formatMoney(breakdown.fee, CURRENCY)}`}</P>
+          <H2>{`Total: ${formatMoney(breakdown.total, CURRENCY)}`}</H2>
+        </Card>
+      )}
       <Button title="Continue to payment" kind="ribbon" onPress={pay} busy={busy} />
-      <P muted style={{ fontSize: 12 }}>Payment is handled on Stripe's secure page. Shares are bought when the gift is redeemed.</P>
+      <P muted style={{ fontSize: 12 }}>Payment is handled on Stripe&apos;s secure page. Shares are bought when the gift is redeemed.</P>
     </Screen>
   );
 }

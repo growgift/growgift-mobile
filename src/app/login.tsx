@@ -31,6 +31,7 @@ export default function Login() {
       <Field label="Email or login code" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="username" />
       <Field label="Password or PIN" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" />
       <Button title="Sign in" onPress={submit} busy={busy} />
+      <Button title="Forgot password?" kind="secondary" onPress={() => router.push("/forgot-password")} />
       <Button title="Child login" kind="ribbon" onPress={() => router.replace("/kid-login")} />
     </Screen>
   );

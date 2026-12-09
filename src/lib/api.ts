@@ -1,3 +1,4 @@
+import { scrubSecrets } from "./secrets";
 import { API_BASE } from "./config";
 import { saveToken } from "./storage";
 import type { OrderResult } from "./trading";
@@ -27,7 +28,7 @@ export function onTokenChange(fn: (t: string | null) => void): () => void {
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
-    super(message);
+    super(scrubSecrets(message)); // never show an API key, or a fragment of one, in the UI
   }
 }
 
@@ -151,7 +152,16 @@ export type ChildRow = {
 // ---- endpoints ----
 export const api = {
   // auth
-  register(input: { email: string; password: string; role: "buyer" | "parent" | "recipient"; shippingAddress?: ShippingAddress }) {
+  register(input: {
+    email: string;
+    password: string;
+    role: "buyer" | "parent" | "recipient";
+    firstName?: string;
+    familyName?: string;
+    phone?: string;
+    dateOfBirth?: string;
+    shippingAddress?: ShippingAddress;
+  }) {
     return request<{ userId: string; message: string; emailSent?: boolean }>("/auth/register", { method: "POST", body: JSON.stringify(input) });
   },
   async login(input: { email: string; password: string }) {
@@ -163,6 +173,16 @@ export const api = {
     await setToken(null);
   },
   me: () => request<Me>("/auth/me"),
+  /** Asks for a password-reset email. "unavailable" while the server endpoint is not deployed (404/405/501). */
+  async requestPasswordReset(email: string): Promise<"sent" | "unavailable"> {
+    try {
+      await request<unknown>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+      return "sent";
+    } catch (e) {
+      if (e instanceof ApiError && [404, 405, 501].includes(e.status)) return "unavailable";
+      throw e;
+    }
+  },
   async refreshSession() {
     const r = await request<{ accessToken: string }>("/auth/me/refresh", { method: "POST" });
     await setToken(r.accessToken);
@@ -186,10 +206,12 @@ export const api = {
     deliveryMethod: DeliveryMethod;
     boxSku?: string;
     recipientEmail?: string;
+    /** Reuse the same key when retrying the same order so a retry can never become a second order. */
+    idempotencyKey?: string;
   }) {
     return request<GiftOrder>("/orders", {
       method: "POST",
-      headers: { "Idempotency-Key": newKey() },
+      headers: { "Idempotency-Key": input.idempotencyKey ?? newKey() },
       body: JSON.stringify({
         symbol: input.symbol,
         amount: input.amount,

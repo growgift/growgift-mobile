@@ -33,6 +33,26 @@
     {
       "web": "frontend/lib/content.ts",
       "mobile": "src/lib/content.ts"
+    },
+    {
+      "web": "frontend/lib/giftPricing.ts",
+      "mobile": "src/lib/giftPricing.ts"
+    },
+    {
+      "web": "frontend/lib/signup.ts",
+      "mobile": "src/lib/signup.ts"
+    },
+    {
+      "web": "frontend/lib/initials.ts",
+      "mobile": "src/lib/initials.ts"
+    },
+    {
+      "web": "frontend/lib/orderAttempt.ts",
+      "mobile": "src/lib/orderAttempt.ts"
+    },
+    {
+      "web": "frontend/lib/secrets.ts",
+      "mobile": "src/lib/secrets.ts"
     }
   ]
 }
