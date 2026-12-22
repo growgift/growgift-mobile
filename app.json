@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0F1C2E",
+        "backgroundColor": "#2C221E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -35,7 +35,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#FFFFFF"
+          "backgroundColor": "#FAF8F5"
         }
       ],
       "expo-secure-store",
@@ -62,7 +62,7 @@
         "projectId": ""
       }
     },
-    "backgroundColor": "#FFFFFF",
+    "backgroundColor": "#FAF8F5",
     "web": {
       "favicon": "./assets/favicon.png"
     }

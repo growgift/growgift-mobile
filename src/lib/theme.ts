@@ -1,22 +1,23 @@
-// GrowGift design tokens: navy + sand on white, matching frontend/tailwind.config.ts.
+// GrowGift design tokens: Alabaster Ivory + Deep Espresso (design review V3), matching frontend/tailwind.config.ts.
 // Key names (leaf, ribbon, mint) are kept from the earlier palette so screens did not need
 // renaming; read them as: leaf = brand navy, ribbon = sand accent, mint = soft sand tint.
 export const colors = {
-  ink: "#0F1C2E",
-  canvas: "#FFFFFF",
-  leaf: "#0F1C2E",
-  leafDeep: "#243B5C",
-  ribbon: "#DCC9B8",
-  mint: "#F6F1EC",
+  ink: "#2C221E",
+  canvas: "#FAF8F5",
+  leaf: "#2C221E",
+  leafDeep: "#4A3B33",
+  ribbon: "#E8E1D5",
+  mint: "#F2EDE4",
   white: "#FFFFFF",
-  muted: "#5B6778",
-  line: "#E6DED5",
-  bronze: "#8F6540",
+  taupe: "#8C7D70",
+  muted: "#6B5D50",
+  line: "#E8E1D5",
+  bronze: "#6B5D50",
   bad: "#B3261E",
   badBg: "#FCEBE9",
   warnBg: "#FFF3DC",
   goodBg: "#E3F4EA",
-  infoBg: "#EEF3FA",
+  infoBg: "#F2EDE4",
 };
 // Playful palette used only on the child screens.
 export const kid = {

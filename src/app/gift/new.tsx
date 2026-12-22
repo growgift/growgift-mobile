@@ -1,8 +1,10 @@
 import * as WebBrowser from "expo-web-browser";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
-import { Pressable, Text } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { Image, Pressable, Text } from "react-native";
 import { Banner, Button, Card, Chip, Field, H1, H2, P, Row, Screen } from "../../components/ui";
+import { collections, type Company } from "../../lib/collections";
+import { US_ONLY_NOTE, filterRows, screenerRows } from "../../lib/screener";
 import { api, newKey, type DeliveryMethod } from "../../lib/api";
 import { friendly } from "../../lib/errors";
 import {
@@ -12,8 +14,7 @@ import {
   GIFT_BOX,
   MAX_AMOUNT,
   MIN_AMOUNT,
-  POSTAL_FEE,
-  SERVICE_FEE,
+  GIFT_BOX_BUNDLE_PRICE,
   giftBreakdown,
   isValidAmount,
 } from "../../lib/giftPricing";
@@ -38,7 +39,17 @@ const BOX_BULLETS = [
 ];
 
 export default function NewGift() {
-  const { symbol, name } = useLocalSearchParams<{ symbol: string; name?: string }>();
+  const params = useLocalSearchParams<{ symbol?: string; name?: string }>();
+  const [share, setShare] = useState<Company | null>(params.symbol ? { symbol: params.symbol, name: params.name ?? params.symbol, blurb: "" } : null);
+  const [mode, setMode] = useState<"choose" | "interests" | "screener">("choose");
+  const [slug, setSlug] = useState(collections[0].slug);
+  const [step, setStep] = useState<"amount" | "details">("amount");
+  const [search, setSearch] = useState("");
+  const [etfOnly, setEtfOnly] = useState(false);
+  const [postageKnown, setPostageKnown] = useState(false);
+  const symbol = share?.symbol;
+  const name = share?.name;
+  const rows = useMemo(() => screenerRows(), []);
   const { session } = useSession();
   const store = useRef(memoryStore()).current;
   const [amount, setAmount] = useState<number>(DEFAULT_AMOUNT);
@@ -53,7 +64,17 @@ export default function NewGift() {
 
   const dollars = custom ? Number(custom) : amount;
   const valid = isValidAmount(dollars);
-  const breakdown = method ? giftBreakdown(method, valid ? dollars : 0) : null;
+  const breakdown = method ? giftBreakdown(method, valid ? dollars : MIN_AMOUNT, postageKnown) : null;
+
+  // Postage is added only once a delivery address is known (saved on the account).
+  async function loadAddress() {
+    try {
+      const me = await api.me();
+      setPostageKnown(method === "Physical" && !!me.shippingAddress);
+    } catch {
+      setPostageKnown(false);
+    }
+  }
 
   async function pay() {
     setError(null);
@@ -111,71 +132,168 @@ export default function NewGift() {
       </Screen>
     );
 
-  // Step 1: how to gift. Gift box first, digital below it. No Back button on the first screen.
+  // Step 1: how to gift. Select buttons sit inside each card, no prices, no Back on the first screen.
   if (!method)
     return (
       <Screen>
+        <P muted style={{ textAlign: "right" }}>Step 1 of 3</P>
         <H1>How would you like to gift?</H1>
-        <Pressable accessibilityRole="button" accessibilityLabel="Physical Gift Box" onPress={() => setMethod("Physical")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-          <Card style={{ borderColor: colors.leaf, borderWidth: 2 }}>
-            <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.bronze }}>PHYSICAL GIFT BOX · MOST POPULAR</Text>
-            {/* Replace the emoji with a photo once the gift-box photography is ready. */}
-            <Text style={{ fontSize: 56, textAlign: "center" }}>🎁</Text>
-            <H2>{GIFT_BOX.name}</H2>
-            <P muted>An unforgettable physical unboxing, made to celebrate their ownership milestone.</P>
-            {BOX_BULLETS.map((b) => <P key={b}>{`✓  ${b}`}</P>)}
-            <P muted>{`$${GIFT_BOX.price} gift box + shares from $${MIN_AMOUNT} + $${POSTAL_FEE} postage`}</P>
-          </Card>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Digital via email" onPress={() => setMethod("Email")} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-          <Card>
-            <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.muted }}>DIGITAL VIA EMAIL · NEED IT LAST-MINUTE?</Text>
-            <H2>Instant Digital Gift</H2>
-            <P muted>No physical gift box. Just the digital share gift and a unique redemption code, delivered straight to their email inbox.</P>
-            <P>• Delivered by email</P>
-            <P>• Digital gift and redemption code only (no keepsake box)</P>
-            <P muted>{`Shares from $${MIN_AMOUNT} + $${SERVICE_FEE} service fee`}</P>
-          </Card>
-        </Pressable>
+        <Card style={{ borderColor: colors.leaf, borderWidth: 2 }}>
+          <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.bronze }}>PHYSICAL GIFT BOX · PREFERRED &amp; MOST POPULAR</Text>
+          <Image source={require("../../../assets/gift-box-outside.jpg")} accessibilityLabel="The GrowGift gift box with a chocolate ribbon and gold tag" style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: radius.md }} resizeMode="cover" />
+          <H2>{GIFT_BOX.name}</H2>
+          <P muted>An unforgettable physical unboxing, made to celebrate their ownership milestone.</P>
+          {BOX_BULLETS.map((b) => <P key={b}>{`✓  ${b}`}</P>)}
+          <Button title="Select Physical Box" onPress={() => { setMethod("Physical"); }} />
+        </Card>
+        <Card>
+          <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.muted }}>DIGITAL VIA EMAIL · NEED IT LAST-MINUTE?</Text>
+          <H2>Instant Digital Gift</H2>
+          <P muted>No physical gift box. Just the digital share gift and a unique redemption code, delivered straight to their email inbox.</P>
+          <P>• Delivered instantly by email</P>
+          <P>• Digital gift and redemption code only (no keepsake box)</P>
+          <Button title="Select Digital Gift" onPress={() => setMethod("Email")} />
+        </Card>
       </Screen>
     );
 
+  // Step 2: which share. Two pages: choose how to browse, then interests or screener.
+  if (!share) {
+    const back = <Button title="Back" kind="secondary" onPress={() => (mode === "choose" ? setMethod(null) : setMode("choose"))} />;
+    if (mode === "choose")
+      return (
+        <Screen>
+          <P muted style={{ textAlign: "right" }}>Step 2 of 3</P>
+          <H1>Which share will start their story?</H1>
+          <P muted>Choose how you want to discover their very first piece of a company.</P>
+          <Card style={{ borderColor: colors.leaf, borderWidth: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "800", letterSpacing: 1.2, color: colors.bronze }}>RECOMMENDED · MOST POPULAR</Text>
+            <H2>Interests &amp; Hobbies</H2>
+            <P muted>Curated companies that kids know and love, matched to their passions.</P>
+            <Button title="Browse by Interests →" onPress={() => setMode("interests")} />
+          </Card>
+          <Card>
+            <H2>Advanced Stock Screener</H2>
+            <P muted>Search and compare our vetted list of shares and ETFs to find the ideal starter share.</P>
+            <Button title="Open Stock Screener →" kind="secondary" onPress={() => setMode("screener")} />
+          </Card>
+          <P muted style={{ fontSize: 12 }}>{US_ONLY_NOTE}</P>
+          {back}
+        </Screen>
+      );
+    if (mode === "interests") {
+      const active = collections.find((c) => c.slug === slug) ?? collections[0];
+      return (
+        <Screen>
+          <P muted style={{ textAlign: "right" }}>Step 2 of 3</P>
+          <H1>Whose story are you gifting?</H1>
+          <Row style={{ flexWrap: "wrap" }}>
+            {collections.map((c) => <Chip key={c.slug} label={`${c.emoji} ${c.name}`} selected={c.slug === active.slug} onPress={() => setSlug(c.slug)} />)}
+          </Row>
+          {active.companies.map((co) => (
+            <Card key={co.symbol}>
+              <P muted>{co.symbol}</P>
+              <H2>{co.name}</H2>
+              <P muted>{co.blurb}</P>
+              <Button title="Select Share" onPress={() => { setShare(co); setStep("amount"); }} />
+            </Card>
+          ))}
+          <P muted style={{ fontSize: 12 }}>{US_ONLY_NOTE}</P>
+          {back}
+        </Screen>
+      );
+    }
+    const shown = filterRows(rows, { text: search, category: "All", kind: etfOnly ? "ETF" : "All", sort: "name" });
+    return (
+      <Screen>
+        <P muted style={{ textAlign: "right" }}>Step 2 of 3</P>
+        <H1>Find the perfect share to gift</H1>
+        <Field label="Search stock or brand" value={search} onChangeText={setSearch} autoCapitalize="none" placeholder="e.g. Apple, Disney, Nike" />
+        <Row>
+          <Chip label="Shares and ETFs" selected={!etfOnly} onPress={() => setEtfOnly(false)} />
+          <Chip label="ETFs only" selected={etfOnly} onPress={() => setEtfOnly(true)} />
+        </Row>
+        {shown.map((r) => (
+          <Card key={r.symbol}>
+            <P muted>{`${r.symbol} · ${r.kind} · ${r.category}`}</P>
+            <H2>{r.name}</H2>
+            <P muted>{r.hook}</P>
+            <Button title="Select Share" onPress={() => { setShare({ symbol: r.symbol, name: r.name, blurb: r.hook }); setStep("amount"); }} />
+          </Card>
+        ))}
+        {shown.length === 0 && <P muted>Nothing matches. Try a different search.</P>}
+        <P muted style={{ fontSize: 12 }}>{`Showing ${shown.length} of ${rows.length} vetted shares and ETFs. ${US_ONLY_NOTE} Live prices and performance are not shown yet.`}</P>
+        {back}
+      </Screen>
+    );
+  }
+
+  const physical = method === "Physical";
+  const unitLabel = physical ? GIFT_BOX.name : "Instant Digital Gift";
+
+  // Step 3: amount, one-row summary.
+  if (step === "amount")
+    return (
+      <Screen>
+        <P muted style={{ textAlign: "right" }}>Step 3 of 3</P>
+        <H1>Do you want to invest more?</H1>
+        <P muted>
+          {physical
+            ? `Every $${GIFT_BOX_BUNDLE_PRICE} gift box includes $${MIN_AMOUNT} of shares. Add more up to $${MAX_AMOUNT.toLocaleString("en-AU")}.`
+            : `Every digital gift includes at least $${MIN_AMOUNT} of shares. Add more up to $${MAX_AMOUNT.toLocaleString("en-AU")}.`}
+        </P>
+        <Row>
+          {AMOUNT_PRESETS.map((a) => (
+            <Chip key={a} label={`$${a}`} selected={!custom && amount === a} onPress={() => { setCustom(""); setAmount(a); }} />
+          ))}
+        </Row>
+        <Field label={`Custom amount (${CURRENCY})`} value={custom} onChangeText={setCustom} keyboardType="decimal-pad" placeholder="Custom" />
+        {!valid && custom ? <Banner tone="warn">{`Amount must be between $${MIN_AMOUNT} and $${MAX_AMOUNT}.`}</Banner> : null}
+        {breakdown && (
+          <Card>
+            <Text style={{ fontSize: 11, fontWeight: "800", letterSpacing: 1, color: colors.bronze }}>{unitLabel.toUpperCase()}</Text>
+            <H2>{`${name} (${symbol}) Share`}</H2>
+            <P muted>{`Includes $${valid ? dollars : MIN_AMOUNT} of shares`}</P>
+            <P>{`Total payable: ${formatMoney(breakdown.total, CURRENCY)}`}</P>
+          </Card>
+        )}
+        <P muted style={{ fontSize: 12 }}>You&apos;re buying a gift, not opening a brokerage account. The shares are bought when your recipient redeems, into an account in their own name. {US_ONLY_NOTE}</P>
+        <Row style={{ justifyContent: "space-between" }}>
+          <Button title="Back" kind="secondary" onPress={() => setShare(null)} />
+          <Button title="Continue to checkout →" disabled={!valid} onPress={() => { void loadAddress(); setStep("details"); }} />
+        </Row>
+      </Screen>
+    );
+
+  // Checkout: who it is for, then a short price box, then pay.
   return (
     <Screen>
-      <H2>{name ?? symbol}</H2>
-      <Row style={{ justifyContent: "space-between" }}>
-        <P>{method === "Physical" ? GIFT_BOX.name : "Instant Digital Gift"}</P>
-        <Pressable accessibilityRole="button" onPress={() => setMethod(null)}>
-          <Text style={{ color: colors.bronze, fontWeight: "700" }}>Change</Text>
-        </Pressable>
-      </Row>
+      <H1>Checkout</H1>
       {error && <Banner tone="bad">{error}</Banner>}
       {placedOrderId && error && <P muted>Your order is saved in My gifts. You can finish paying from there.</P>}
-
-      <H2>Do you want to invest more?</H2>
-      <P muted>{`Every gift starts with $${MIN_AMOUNT} of shares. Any amount from $${MIN_AMOUNT} to $${MAX_AMOUNT} ${CURRENCY} works.`}</P>
-      <Row>
-        {AMOUNT_PRESETS.map((a) => (
-          <Chip key={a} label={`$${a}`} selected={!custom && amount === a} onPress={() => { setCustom(""); setAmount(a); }} />
-        ))}
-      </Row>
-      <Field label={`Or enter an amount (${CURRENCY})`} value={custom} onChangeText={setCustom} keyboardType="decimal-pad" placeholder="e.g. 75" />
-
       <H2>Who is it for?</H2>
       <Field label="Recipient's name" value={recipientName} onChangeText={setRecipientName} autoCapitalize="words" />
       {method === "Email" && <Field label="Recipient's email" value={recipientEmail} onChangeText={setRecipientEmail} keyboardType="email-address" />}
-      <Field label="Message (optional)" value={message} onChangeText={setMessage} multiline autoCapitalize="sentences" maxLength={140} />
+      <Field label="Gift message (optional)" value={message} onChangeText={setMessage} multiline autoCapitalize="sentences" maxLength={140} />
 
       {breakdown && (
         <Card style={{ borderRadius: radius.lg }}>
-          <P>{`Shares: ${formatMoney(breakdown.shares, CURRENCY)}`}</P>
-          {breakdown.box > 0 && <P>{`Gift box: ${formatMoney(breakdown.box, CURRENCY)}`}</P>}
-          <P>{`${method === "Physical" ? "Postage" : "Service fee"}: ${formatMoney(breakdown.fee, CURRENCY)}`}</P>
+          {physical ? (
+            <P>{`Gift box (includes $${Math.min(dollars, MIN_AMOUNT)} shares): ${formatMoney(breakdown.bundle, CURRENCY)}`}</P>
+          ) : (
+            <P>{`Digital gift shares: ${formatMoney(breakdown.shares, CURRENCY)}`}</P>
+          )}
+          {breakdown.extraShares > 0 && <P>{`Additional shares: ${formatMoney(breakdown.extraShares, CURRENCY)}`}</P>}
+          {(breakdown.fee > 0 || !physical) && <P>{`${physical ? "Postage (standard delivery)" : "Service fee"}: ${formatMoney(breakdown.fee, CURRENCY)}`}</P>}
+          {physical && breakdown.fee === 0 && <P muted style={{ fontSize: 12 }}>Postage is added once you have a delivery address saved in Profile.</P>}
           <H2>{`Total: ${formatMoney(breakdown.total, CURRENCY)}`}</H2>
         </Card>
       )}
-      <Button title="Continue to payment" kind="ribbon" onPress={pay} busy={busy} />
-      <P muted style={{ fontSize: 12 }}>Payment is handled on Stripe&apos;s secure page. Shares are bought when the gift is redeemed.</P>
+      <Row style={{ justifyContent: "space-between" }}>
+        <Button title="Back" kind="secondary" onPress={() => setStep("amount")} />
+        <Button title="Pay securely" kind="ribbon" onPress={pay} busy={busy} />
+      </Row>
+      <P muted style={{ fontSize: 12 }}>Payment is handled on Stripe&apos;s secure page. Your redemption code is sent by email.</P>
     </Screen>
   );
 }

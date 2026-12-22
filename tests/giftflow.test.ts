@@ -7,7 +7,7 @@ import { initialsFor } from "../src/lib/initials.ts";
 import { scrubSecrets } from "../src/lib/secrets.ts";
 
 const today = new Date(Date.UTC(2026, 11, 9));
-const good: SignupFields = { firstName: "Bose", familyName: "Babu", email: "b@example.com", phone: "0412 345 678", dateOfBirth: "1988-05-20", password: "correct horse battery" };
+const good: SignupFields = { firstName: "Bose", familyName: "Babu", email: "b@example.com", phone: "0412 345 678", dateOfBirth: "1988-05-20", password: "Correct#horse" };
 
 test("signup: a complete form has no errors", () => assert.deepEqual(validateSignup(good, today), {}));
 test("signup: first and family name are required separately", () => {
@@ -27,7 +27,10 @@ test("signup: date of birth must be real, not future, and 18+", () => {
   assert.equal(ageOn("2008-12-09", today), 18);
   assert.equal(ageOn("2008-12-10", today), 17);
 });
-test("signup: password needs 12 characters", () => assert.ok(validateSignup({ ...good, password: "short" }, today).password));
+test("signup: password needs 6+ characters, a capital and a special character", () => {
+  for (const bad of ["Ab#1", "abcdef#", "Abcdefg1", "ABCDEF"]) assert.ok(validateSignup({ ...good, password: bad }, today).password, bad);
+  for (const ok of ["Abcd#1", "Passw0rd!"]) assert.equal(validateSignup({ ...good, password: ok }, today).password, undefined, ok);
+});
 
 test("pricing: default amount is $20 and is the first preset", () => {
   assert.equal(DEFAULT_AMOUNT, 20);
@@ -35,8 +38,10 @@ test("pricing: default amount is $20 and is the first preset", () => {
   assert.deepEqual([...AMOUNT_PRESETS].slice(1), [50, 100, 250]);
 });
 test("pricing: physical = shares + box + postage; digital = shares + service fee", () => {
-  assert.deepEqual(giftBreakdown("Physical", 20), { shares: 20, box: GIFT_BOX.price, fee: 6, total: 75 });
-  assert.deepEqual(giftBreakdown("Email", 20), { shares: 20, box: 0, fee: 7, total: 27 });
+  assert.equal(giftBreakdown("Physical", 20).total, 49); // $49 box includes the first $20 of shares, no postage yet
+  assert.equal(giftBreakdown("Physical", 20, true).total, 55);
+  assert.equal(giftBreakdown("Physical", 100, true).total, GIFT_BOX.price + 100 + 6);
+  assert.equal(giftBreakdown("Email", 20).total, 27);
 });
 test("pricing: amount limits", () => {
   assert.equal(isValidAmount(19.99), false);

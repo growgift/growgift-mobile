@@ -53,6 +53,10 @@
     {
       "web": "frontend/lib/secrets.ts",
       "mobile": "src/lib/secrets.ts"
+    },
+    {
+      "web": "frontend/lib/screener.ts",
+      "mobile": "src/lib/screener.ts"
     }
   ]
 }
