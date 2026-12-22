@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { Banner, Button, Field, H2, P, Screen } from "../components/ui";
 import { api } from "../lib/api";
 import { friendly } from "../lib/errors";
-import { validateSignup } from "../lib/signup";
+import { MIN_PASSWORD_LENGTH, validateSignup } from "../lib/signup";
 
 // One short form for everyone (website review, comment 6). A delivery address is asked for later, at checkout.
 export default function Signup() {
@@ -67,7 +67,7 @@ export default function Signup() {
       <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" placeholder="04xx xxx xxx" error={err("phone")} />
       <Field label="Date of birth (YYYY-MM-DD)" value={dob} onChangeText={setDob} keyboardType="numbers-and-punctuation" placeholder="1988-05-20" maxLength={10} error={err("dateOfBirth")} />
       <Field
-        label="Password (6+ characters, a capital and a symbol)"
+        label={`Password (${MIN_PASSWORD_LENGTH}+ characters)`}
         value={password}
         onChangeText={setPassword}
         secureTextEntry={!showPassword}
